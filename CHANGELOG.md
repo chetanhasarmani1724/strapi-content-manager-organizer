@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 
 
+## [2.1.0] - 2026-12-01
+
+### Added
+- **Translations:** Settings page in English, Spanish, French, German, Arabic and Turkish. Enable a language in your project's `src/admin/app` config.
+
+### Fixed
+- **Hidden Content Types:** Content types hidden from the Content Manager (`visible: false`) no longer appear in settings.
+- **Duplicate Names:** Content types that share a name (e.g. from two plugins) can now be grouped separately.
+- **Sidebar Search:** Clearing the search (clear button or Escape) now restores the groups.
+- **Sidebar Items:** Content types added while the menu is organized no longer disappear.
+
 ## [2.0.3] - 2026-08-18
 
 ### Fixed

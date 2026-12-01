@@ -167,6 +167,26 @@ The plugin registers two permissions under **Plugins → Content Manager Organiz
 | `settings.update` | Save configuration changes |
  
 Assign these in **Settings → Roles** to control who can configure the plugin.
+
+---
+
+## 🌍 Translations
+
+The settings page is available in **English**, **Spanish** (`es`), **French** (`fr`), **German** (`de`), **Arabic** (`ar`) and **Turkish** (`tr`).
+
+Strapi only shows English by default. To use another language, enable it in your project's `src/admin/app.ts` (or `app.js`):
+
+```ts
+export default {
+  config: {
+    locales: ['es', 'fr', 'de', 'ar', 'tr'],
+  },
+};
+```
+
+Each admin user can then pick their language under **Profile → Interface language**. Any language without a translation falls back to English.
+
+To add a language, copy `admin/src/translations/en.json` to `<locale>.json`, translate the values, and register it in `admin/src/index.ts`.
  
 ---
  

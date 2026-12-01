@@ -165,14 +165,18 @@ function stripPrefix(text: string): string {
   return text.replace(/^\d{1,3}\s+/, '');
 }
 
-function extractSingularName(href: string): string | null {
-  const match = href.match(/(?:api|plugin)::[^.]+\.([^/&#?]+)/);
-  return match ? match[1] : null;
+function extractKeys(href: string): string[] | null {
+  const match = href.match(/((?:api|plugin)::[^.]+\.([^/&#?]+))/);
+  return match ? [match[1], match[2]] : null;
 }
 
-function findGroup(singularName: string): MenuGroup | null {
+function findItemKey(group: MenuGroup, keys: string[]): string | null {
+  return keys.find((key) => group.items.includes(key)) ?? null;
+}
+
+function findGroup(keys: string[]): MenuGroup | null {
   for (const group of menuConfig.groups) {
-    if (group.items.includes(singularName)) return group;
+    if (findItemKey(group, keys)) return group;
   }
   return null;
 }
@@ -305,6 +309,7 @@ interface LinkItem {
   li: HTMLElement;
   link: HTMLAnchorElement;
   singularName: string;
+  keys: string[];
 }
 
 function displayText(item: LinkItem): string {
@@ -349,6 +354,11 @@ function restoreMenu(ol: HTMLElement) {
 
   if (organizedItems.length === 0 && directItems.length === 0) return;
 
+  // Items React added while the menu was organized must stay attached to the list
+  const untaggedItems = (Array.from(ol.querySelectorAll(':scope > li')) as HTMLElement[]).filter(
+    (li) => !li.hasAttribute('data-mo-direct') && !li.querySelector('.mo-group')
+  );
+
   while (ol.firstChild) {
     ol.removeChild(ol.firstChild);
   }
@@ -358,6 +368,9 @@ function restoreMenu(ol: HTMLElement) {
     ol.appendChild(item);
   }
   for (const item of organizedItems) {
+    ol.appendChild(item);
+  }
+  for (const item of untaggedItems) {
     ol.appendChild(item);
   }
 
@@ -385,10 +398,10 @@ function reorganizeOl(ol: HTMLElement, force = false) {
     if (!link) return;
 
     const href = link.getAttribute('href') || '';
-    const singularName = extractSingularName(href);
-    if (!singularName) return;
+    const keys = extractKeys(href);
+    if (!keys) return;
 
-    items.push({ li: li as HTMLElement, link, singularName });
+    items.push({ li: li as HTMLElement, link, singularName: keys[1], keys });
   });
 
   if (items.length === 0) return;
@@ -405,7 +418,7 @@ function reorganizeOl(ol: HTMLElement, force = false) {
   }
 
   for (const item of items) {
-    const group = findGroup(item.singularName);
+    const group = findGroup(item.keys);
     if (group) {
       grouped.get(group.id)!.items.push(item);
     } else {
@@ -416,8 +429,8 @@ function reorganizeOl(ol: HTMLElement, force = false) {
   if (menuConfig.sortBy === 'custom') {
     for (const [, entry] of grouped) {
       entry.items.sort((a, b) => {
-        const indexA = entry.group.items.indexOf(a.singularName);
-        const indexB = entry.group.items.indexOf(b.singularName);
+        const indexA = entry.group.items.indexOf(findItemKey(entry.group, a.keys)!);
+        const indexB = entry.group.items.indexOf(findItemKey(entry.group, b.keys)!);
         return indexA - indexB;
       });
     }
@@ -433,9 +446,9 @@ function reorganizeOl(ol: HTMLElement, force = false) {
     item.li.remove();
   }
 
-  while (ol.firstChild) {
-    ol.removeChild(ol.firstChild);
-  }
+  ol.querySelectorAll(':scope > li').forEach((li) => {
+    if (li.querySelector('.mo-group')) li.remove();
+  });
 
   function buildGroup(
     groupId: string,
@@ -542,6 +555,7 @@ let retryTimer: ReturnType<typeof setTimeout> | null = null;
 let lastUrl = '';
 let configLoaded = false;
 let searching = false;
+let searchInput: HTMLInputElement | null = null;
 
 function needsReorganization(ol: HTMLElement): boolean {
   const directChildren = ol.querySelectorAll(':scope > li');
@@ -555,12 +569,14 @@ function needsReorganization(ol: HTMLElement): boolean {
 }
 
 function tryReorganize() {
-  if (searching) return;
   if (!configLoaded) return;
   if (!isContentManagerPage()) return;
 
+  const searchChanged = syncSearchState();
+  if (searching && !searchChanged) return;
+
   for (const ol of findContentTypeOls()) {
-    if (needsReorganization(ol)) {
+    if (searchChanged || needsReorganization(ol)) {
       reorganizeOl(ol, true);
     }
   }
@@ -599,16 +615,48 @@ function scheduleSearchRegroup(delay = 160) {
 function isSidebarSearchInput(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLInputElement)) return false;
   if (target.closest('main')) return false;
-  let el: HTMLElement | null = target.parentElement;
-  for (let i = 0; i < 8 && el; i++, el = el.parentElement) {
-    if (el.querySelector?.(CONTENT_LINK_SELECTOR)) return true;
+  if (target === searchInput) return true;
+  return !!target.closest('nav')?.querySelector(CONTENT_LINK_SELECTOR);
+}
+
+function findSearchInput(): HTMLInputElement | null {
+  if (searchInput?.isConnected) return searchInput;
+
+  searchInput = null;
+  for (const input of document.querySelectorAll('nav input')) {
+    if (isSidebarSearchInput(input)) {
+      searchInput = input as HTMLInputElement;
+      break;
+    }
   }
-  return false;
+  return searchInput;
+}
+
+// The search can be reset without an input event (clear button, Escape, menu remount),
+// so the flag is re-read from the input itself
+function syncSearchState(): boolean {
+  const input = findSearchInput();
+  const active = !!input && input.value.trim().length > 0;
+  if (active === searching) return false;
+
+  searching = active;
+  if (searching) {
+    document.documentElement.setAttribute('data-mo-searching', 'true');
+  } else {
+    document.documentElement.removeAttribute('data-mo-searching');
+  }
+  return true;
+}
+
+function handleSearchReset() {
+  if (!searching) return;
+  setTimeout(() => tryReorganize(), 0);
 }
 
 function handleSearchInput(event: Event) {
   const target = event.target;
   if (!isSidebarSearchInput(target)) return;
+  searchInput = target as HTMLInputElement;
 
   for (const ol of findContentTypeOls()) {
     restoreMenu(ol);
@@ -684,6 +732,8 @@ export function setupMenuOrganizer() {
   });
 
   document.addEventListener('input', handleSearchInput, true);
+  document.addEventListener('click', handleSearchReset, true);
+  document.addEventListener('keydown', handleSearchReset, true);
 
   window.addEventListener('resize', scheduleRemeasure);
   window.addEventListener('orientationchange', scheduleRemeasure);

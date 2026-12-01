@@ -1,6 +1,6 @@
 {
   "name": "strapi-plugin-content-manager-organizer",
-  "version": "2.0.3",
+  "version": "2.1.0",
   "description": "Organize Strapi Content Manager collection and single types into collapsible groups with drag-and-drop custom sorting",
   "license": "MIT",
   "author": {
@@ -82,6 +82,7 @@
     "@strapi/strapi": "^5.46.0",
     "react": "^18.0.0",
     "react-dom": "^18.0.0",
+    "react-intl": "^6.0.0",
     "react-router-dom": "^6.0.0",
     "styled-components": "^6.0.0"
   },
